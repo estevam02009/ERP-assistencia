@@ -29,6 +29,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Cadastros Auxiliares e Financeiro
     Route::resource('customers', CustomerController::class);
+    Route::post('customers/{customer}/equipments', [CustomerController::class, 'storeEquipment'])
+        ->name('customers.equipments.store');
+    Route::delete('customers/{customer}/equipments/{equipment}', [CustomerController::class, 'destoyEquipment'])
+        ->name('customers.equipments.destroy');
     Route::resource('products', ProductController::class);
     Route::resource('services', ServiceController::class);
     Route::get('/financial', [FinancialTransactionController::class, 'index'])->name('financial.index');
