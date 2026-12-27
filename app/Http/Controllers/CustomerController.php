@@ -59,7 +59,7 @@ class CustomerController extends Controller
         $customer->load([
             'equipments.serviceOrders',
             'serviceOrders.equipment',
-            'serviceOrder.technician',
+            'serviceOrders.technician',
         ]);
 
         return view('customers.show', compact('customer'));
