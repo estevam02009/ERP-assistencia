@@ -33,7 +33,11 @@ Route::middleware(['auth'])->group(function () {
         ->name('customers.equipments.store');
     Route::delete('customers/{customer}/equipments/{equipment}', [CustomerController::class, 'destoyEquipment'])
         ->name('customers.equipments.destroy');
+
     Route::resource('products', ProductController::class);
+    Route::post('products/{move-stock}', [ProductController::class, 'moveStock'])
+        ->name('products.move-stock');
+
     Route::resource('services', ServiceController::class);
     Route::get('/financial', [FinancialTransactionController::class, 'index'])->name('financial.index');
 
