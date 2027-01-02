@@ -45,7 +45,7 @@ class ProductController extends Controller
         }
 
         $products = $query->paginate('15')->withQueryString();
-        $category = Category::orderBy('name')->get();
+        $categories = Category::orderBy('name')->get();
 
         return view('products.index', compact('products', 'categories'));
     }
@@ -53,48 +53,119 @@ class ProductController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(): View
     {
-        //
+        $categories = Category::orderBy('name')->get();
+        return view('products.create', compact('categories'));
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreProductRequest $request): RedirectResponse
     {
-        //
+        $data = $request->validated();
+        $data['is_active'] = $request->boolean('is_active', true);
+        $data['stock_quantity'] = 0; // Saldo inicial sempre entra via StockService
+
+        $initiaStock = (int) $request->input('initial_stock', 0);
+
+        $product = Product::create($data);
+
+        if ($initialStock > 0) {
+           $this->stockService->move(
+                product: $product,
+                type: StockMovementType::ENTRY,
+                quantity: $initialStock,
+                userId: $request->user()->id,
+                unitCost: (float) $product->cost_price,
+                reason: 'Saldo inical cadastrado'
+           );
+        }
+
+        return redirect()->route('product.show', $product)
+            ->with('success', 'Peça/Produto cadstrado com sucesso!');
     }
 
     /**
      * Display the specified resource.
      */
-    public function show(string $id)
+    public function show(Product $product): View
     {
-        //
+        $product->load([
+            'category',
+            'stockMovements' => fn ($q) => $q->with(['user', 'serviceOrder'])->latest(),
+        ]);
+
+        return view('products.show', compact('product'));
     }
 
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(string $id)
+    public function edit(Product $product): View
     {
-        //
+        $categories = Category::orderBy('name')->get();
+        return view('products.edit', compact('product', 'categories'));
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(StoreProductRequest $request, Product $product): RedirectRespose
     {
-        //
+        $data = $request->validated();
+        $data['is_active'] = $request->boolean('is_active');
+
+        $product->update($data);
+
+        return redirect()->route('products.show', $product)
+            ->with('success', 'dados do produto atualizados.');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(string $id)
+    public function destroy(Product $product): RedirectResponse
     {
-        //
+        if ($product->stockMovements()->exists()) {
+            return back()->with('error', 'Este produto possui movimentações no kardex e não pode ser excluido (inative-o na edição.');
+        }
+
+        $product->delete();
+
+        return redirect()->route('products.index')
+            ->with('success', 'Produto removido.');
+    }
+
+    public function moveStock(Request $request, Product $product): RedirectResponse
+    {
+        $validated = $request->validate([
+            'type'  =>  ['required', Rule::in([
+                StockMovementType::entry->value,
+                StockMovementType::ADJUSTMENT->value,
+            ])],
+            'quantity'  =>  ['required', 'integer', 'min:1'],
+            'unit_cost' =>  ['nullable', 'numeric', 'min:0'],
+            'reason'    =>  ['requred', 'string', 'max:255'],
+        ]);
+
+        try {
+            $this->stockService->move(
+                product: $product,
+                type: StockMovementType::from($validated['type']),
+                quantity: (int) $validated['quantity'],
+                userId: $request->user()->id,
+                unitCost: isset($validated['unit_cost']) && $validated['unit_cost']
+                    ? (float) $validated['unit_cost']
+                    : null,
+                reason: $validated['reason']
+            );
+
+            return back()->with('success', 'Movimentação de estoque registrado no Kardex.');
+
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 }
